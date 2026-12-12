@@ -61,10 +61,13 @@ for r in res:
         if k not in r:
             errors.append("resource %r missing %s" % (r.get("id"), k))
 
-e = need("enemy", dict) or {}
-for k in ("name", "hp", "damage", "speed", "aggroRange", "attackRange", "attackCooldown"):
-    if k not in e:
-        errors.append("enemy missing %s" % k)
+en = need("enemies", list) or []
+if not en:
+    errors.append("enemies list is empty")
+for e in en:
+    for k in ("id", "name", "kind", "hp", "speed"):
+        if k not in e:
+            errors.append("enemy %r missing %s" % (e.get("id"), k))
 
 for b in (c.get("builds") or []):
     for k in ("id", "name", "desc", "cost"):
@@ -78,13 +81,13 @@ for o in objs:
     if "id" not in o or "text" not in o:
         errors.append("objective %r needs id and text" % (o.get("id"),))
 
-places = need("places", list) or []
-if not places:
-    errors.append("places list is empty")
-for p in places:
-    for k in ("id", "name", "trees", "rocks", "bushes"):
-        if k not in p:
-            errors.append("place %r missing %s" % (p.get("id"), k))
+zones = need("zones", list) or []
+if not zones:
+    errors.append("zones list is empty")
+for z in zones:
+    for k in ("id", "name", "x", "y", "w", "h", "trees", "rocks", "bushes", "bandits", "rabbits"):
+        if k not in z:
+            errors.append("zone %r missing %s" % (z.get("id"), k))
 
 if errors:
     print("FAIL: content problems:")
@@ -92,7 +95,7 @@ if errors:
         print("  -", err)
     sys.exit(1)
 
-print("content ok: %d items, %d resources, enemy %r, %d place(s)"
-      % (len(items), len(res), e.get("name"), len(places)))
+print("content ok: %d items, %d resources, %d enemies, %d zone(s)"
+      % (len(items), len(res), len(en), len(zones)))
 if c.get("_placeholder"):
     print("note: placeholder content (data/game.js still marked _placeholder)")

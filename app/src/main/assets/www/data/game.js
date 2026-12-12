@@ -4,7 +4,7 @@ window.JY_CONTENT = {
   "_placeholder": true,
   "_note": "محتوى مؤقت — يُستبدل بملف المحتوى النهائي بنفس الشكل. الملف JSON عادي: عدّل القيم بس وما تغيّرش الأسماء.",
   "balance": {
-    "daySeconds": 60,
+    "daySeconds": 70,
     "daysToWin": 3,
     "playerHp": 100,
     "hungerMax": 100,
@@ -15,9 +15,10 @@ window.JY_CONTENT = {
     "attackRange": 58,
     "attackDamage": 8,
     "attackCooldown": 0.75,
-    "nightStart": 0.62,
-    "nightWolfSpeed": 1.35,
-    "saveEverySec": 4
+    "nightStart": 0.58,
+    "nightWolfSpeed": 1.12,
+    "saveEverySec": 4,
+    "fireSafe": 140
   },
   "strings": {
     "appName": "نجاة",
@@ -59,9 +60,17 @@ window.JY_CONTENT = {
     "built": "بنيت",
     "saveOn": "التقدم بيتحفظ لوحده",
     "goalBeacon": "ابنِ علامة النجاة",
-    "beaconWin": "بنيت علامة النجاة وطلعت منها. خلصت اللعبة.",
+    "beaconWin": "بنيت علامة النجاة وطلعت منها.",
     "needTool": "اصنع الأساسي الأول",
-    "goalTitle": "خلصت اللعبة"
+    "goalTitle": "خلصت اللعبة",
+    "meat": "لحم",
+    "zoneForest": "الغابة",
+    "zonePlains": "السهل",
+    "zoneHills": "التلال",
+    "killed": "قتلت",
+    "caught": "قبضت",
+    "nightDeep": "الليل طويل ومليان خطر",
+    "banditNear": "قطّاع طريق شافك"
   },
   "items": [
     {
@@ -152,25 +161,11 @@ window.JY_CONTENT = {
       "id": "berries",
       "name": "توت",
       "hunger": 18
-    }
-  ],
-  "enemy": {
-    "id": "wolf",
-    "name": "ذئب",
-    "hp": 26,
-    "damage": 7,
-    "speed": 74,
-    "aggroRange": 130,
-    "attackRange": 30,
-    "attackCooldown": 1.6
-  },
-  "places": [
+    },
     {
-      "id": "forest",
-      "name": "الغابة",
-      "trees": 14,
-      "rocks": 9,
-      "bushes": 8
+      "id": "meat",
+      "name": "لحم",
+      "hunger": 42
     }
   ],
   "builds": [
@@ -200,6 +195,93 @@ window.JY_CONTENT = {
     {
       "id": "beacon",
       "text": "ابنِ علامة النجاة"
+    }
+  ],
+  "enemies": [
+    {
+      "id": "wolf",
+      "name": "ذئب",
+      "kind": "beast",
+      "hp": 26,
+      "damage": 7,
+      "speed": 74,
+      "aggroRange": 120,
+      "attackRange": 30,
+      "attackCooldown": 1.6,
+      "loot": {}
+    },
+    {
+      "id": "bandit",
+      "name": "قطّاع طريق",
+      "kind": "human",
+      "hp": 40,
+      "damage": 9,
+      "speed": 56,
+      "aggroRange": 165,
+      "attackRange": 34,
+      "attackCooldown": 1.5,
+      "loot": {
+        "wood": 2,
+        "stone": 2
+      }
+    },
+    {
+      "id": "rabbit",
+      "name": "أرنب",
+      "kind": "prey",
+      "hp": 6,
+      "damage": 0,
+      "speed": 112,
+      "aggroRange": 150,
+      "attackRange": 0,
+      "attackCooldown": 0,
+      "loot": {
+        "meat": 1
+      }
+    }
+  ],
+  "zones": [
+    {
+      "id": "forest",
+      "name": "الغابة",
+      "x": 0,
+      "y": 0,
+      "w": 1300,
+      "h": 900,
+      "trees": 13,
+      "rocks": 5,
+      "bushes": 7,
+      "rabbits": 4,
+      "bandits": 0,
+      "wolves": 1
+    },
+    {
+      "id": "plains",
+      "name": "السهل",
+      "x": 1300,
+      "y": 0,
+      "w": 1300,
+      "h": 900,
+      "trees": 4,
+      "rocks": 3,
+      "bushes": 11,
+      "rabbits": 6,
+      "bandits": 1,
+      "wolves": 1
+    },
+    {
+      "id": "hills",
+      "name": "التلال",
+      "x": 0,
+      "y": 900,
+      "w": 2600,
+      "h": 800,
+      "trees": 6,
+      "rocks": 15,
+      "bushes": 4,
+      "rabbits": 2,
+      "bandits": 2,
+      "wolves": 1
     }
   ]
 };

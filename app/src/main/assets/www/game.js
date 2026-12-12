@@ -8,7 +8,12 @@
   var $ = function (id) { return document.getElementById(id); };
 
   var DPR = 1, W = 0, H = 0;
-  var WORLD = { w: 1500, h: 1050 };
+  var ZONES = C.zones || [];
+  var WORLD = (function () {
+    var w = 1200, h = 900;
+    ZONES.forEach(function (z) { w = Math.max(w, z.x + z.w); h = Math.max(h, z.y + z.h); });
+    return { w: w, h: h };
+  })();
   var timeScale = 1;
   var qs = new URLSearchParams(location.search);
   if (qs.get("t")) timeScale = Math.max(0.25, Math.min(20, parseFloat(qs.get("t")) || 1));
@@ -26,46 +31,62 @@
 
   var G = null;
 
+  function zoneAt(x, y) {
+    for (var i = 0; i < ZONES.length; i++) {
+      var z = ZONES[i];
+      if (x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h) return z;
+    }
+    return ZONES[0];
+  }
+  function enemyDef(id) {
+    return (C.enemies || []).filter(function (e) { return e.id === id; })[0];
+  }
+  function spawnEnemy(def, z) {
+    var x, y, tries = 0;
+    do {
+      x = z.x + 90 + rnd() * (z.w - 180);
+      y = z.y + 90 + rnd() * (z.h - 180);
+      tries++;
+    } while (tries < 40 && Math.hypot(x - (z.x + z.w / 2), y - (z.y + z.h / 2)) < 120);
+    return { def: def, zoneId: z.id, x: x, y: y, hp: def.hp, hpMax: def.hp, state: "wander",
+             wx: x, wy: y, atk: 0, dead: 0, step: 0, facing: 1, hurt: 0, huntT: 30 + rnd() * 12, huntFor: 0 };
+  }
+
   function newGame() {
-    var place = C.places[0];
-    var nodes = [], spawn = { x: WORLD.w / 2, y: WORLD.h / 2 };
-    var defs = [];
+    var nodes = [], enemies = [];
+    var z0 = ZONES[0];
+    var spawn = { x: z0.x + z0.w / 2, y: z0.y + z0.h / 2 };
     var res = {};
     C.resources.forEach(function (r) { res[r.id] = r; });
-    (place.trees ? [{ id: "tree", n: place.trees }] : []).forEach(function (x) { defs.push(x); });
-    defs = [
-      { id: "tree", n: place.trees },
-      { id: "rock", n: place.rocks },
-      { id: "bush", n: place.bushes }
-    ];
-    defs.forEach(function (d) {
-      var def = res[d.id];
-      for (var i = 0; i < d.n; i++) {
-        var x, y, tries = 0;
-        do {
-          x = 90 + rnd() * (WORLD.w - 180);
-          y = 90 + rnd() * (WORLD.h - 180);
-          tries++;
-        } while (tries < 60 && (Math.hypot(x - spawn.x, y - spawn.y) < 170 || near(nodes, x, y, 74)));
-        nodes.push({
-          kind: d.id, def: def, x: x, y: y,
-          stock: def.stock, max: def.stock, regrow: 0, hit: 0,
-          seed: rnd() * 6.28
-        });
-      }
+    ZONES.forEach(function (z) {
+      [["tree", z.trees], ["rock", z.rocks], ["bush", z.bushes]].forEach(function (pair) {
+        var def = res[pair[0]];
+        for (var i = 0; i < pair[1]; i++) {
+          var x, y, tries = 0;
+          do {
+            x = z.x + 80 + rnd() * (z.w - 160);
+            y = z.y + 80 + rnd() * (z.h - 160);
+            tries++;
+          } while (tries < 60 && (Math.hypot(x - spawn.x, y - spawn.y) < 170 || near(nodes, x, y, 70)));
+          nodes.push({ kind: pair[0], def: def, x: x, y: y, stock: def.stock, max: def.stock,
+                       regrow: 0, hit: 0, zone: z.id });
+        }
+      });
+      [["rabbit", z.rabbits || 0], ["bandit", z.bandits || 0], ["wolf", z.wolves || 0]].forEach(function (pair) {
+        var def = enemyDef(pair[0]);
+        if (!def) return;
+        for (var i = 0; i < pair[1]; i++) enemies.push(spawnEnemy(def, z));
+      });
     });
     return {
       running: false, over: null, t: 0, day: 1, dayT: 0,
       hp: B.playerHp, hpMax: B.playerHp,
       hunger: B.hungerMax, hungerMax: B.hungerMax,
-      inv: { wood: 0, stone: 0, berries: 0 },
+      inv: { wood: 0, stone: 0, berries: 0, meat: 0 },
       tools: { axe: false, spear: false },
       up: { axe: 1, spear: 1 }, built: false, saveT: 0,
-      nodes: nodes,
+      nodes: nodes, enemies: enemies,
       player: { x: spawn.x, y: spawn.y, dir: 1, step: 0, moving: false, swing: 0 },
-      wolf: { x: spawn.x + 560, y: spawn.y - 380, hp: C.enemy.hp, hpMax: C.enemy.hp,
-              state: "wander", wx: spawn.x + 560, wy: spawn.y - 380, atk: 0, dead: 0, huntT: 30, huntFor: 0,
-              step: 0, facing: 1, hurt: 0 },
       cam: { x: spawn.x, y: spawn.y },
       target: null, gather: null, atkCd: 0, shake: 0, flash: 0,
       fx: [], night: 0, fire: { x: spawn.x, y: spawn.y + 34 }
@@ -98,7 +119,7 @@
         inv: G.inv, tools: G.tools, up: G.up, built: G.built,
         x: G.player.x, y: G.player.y,
         stocks: G.nodes.map(function (n) { return n.stock; }),
-        wolf: { x: G.wolf.x, y: G.wolf.y, hp: G.wolf.hp }
+        enemies: G.enemies.map(function (e) { return { x: e.x, y: e.y, hp: e.hp, dead: e.dead > 0 ? 1 : 0 }; })
       }));
     } catch (e) { }
   }
@@ -114,14 +135,20 @@
     G.day = s.day || 1; G.dayT = s.dayT || 0;
     G.hp = typeof s.hp === "number" ? s.hp : B.playerHp;
     G.hunger = typeof s.hunger === "number" ? s.hunger : B.hungerMax;
-    G.inv = { wood: 0, stone: 0, berries: 0 };
+    G.inv = { wood: 0, stone: 0, berries: 0, meat: 0 };
     if (s.inv) for (var k in G.inv) if (typeof s.inv[k] === "number") G.inv[k] = s.inv[k];
     G.tools = { axe: !!(s.tools && s.tools.axe), spear: !!(s.tools && s.tools.spear) };
     G.up = { axe: (s.up && s.up.axe) || 1, spear: (s.up && s.up.spear) || 1 };
     G.built = !!s.built;
     if (typeof s.x === "number") { G.player.x = s.x; G.player.y = s.y; G.cam.x = s.x; G.cam.y = s.y; }
     if (Array.isArray(s.stocks)) s.stocks.forEach(function (v, i) { if (G.nodes[i]) G.nodes[i].stock = v; });
-    if (s.wolf) { G.wolf.x = s.wolf.x; G.wolf.y = s.wolf.y; G.wolf.hp = s.wolf.hp; G.wolf.wx = s.wolf.x; G.wolf.wy = s.wolf.y; }
+    if (Array.isArray(s.enemies)) s.enemies.forEach(function (v, i) {
+      var e = G.enemies[i];
+      if (!e || typeof v.x !== "number") return;
+      e.x = v.x; e.y = v.y; e.wx = v.x; e.wy = v.y;
+      e.hp = typeof v.hp === "number" ? v.hp : e.hpMax;
+      e.dead = v.dead ? 0.001 : 0;
+    });
     G.running = true;
     $("overlay").classList.add("hidden");
     closeSheet(); hud();
@@ -173,9 +200,40 @@
   }
   cv.addEventListener("pointerdown", onDown, { passive: false });
 
+  function moveToward(e, tx, ty, sp) {
+    var dx = tx - e.x, dy = ty - e.y, d = Math.hypot(dx, dy) || 1;
+    e.x += dx / d * sp; e.y += dy / d * sp;
+    if (Math.abs(dx) > 0.5) e.facing = dx > 0 ? 1 : -1;
+    e.step += sp * 0.09;
+  }
+  function wanderEnemy(e, dt, sp) {
+    if (Math.hypot(e.wx - e.x, e.wy - e.y) < 24) {
+      var p = G.player;
+      if (rnd() < 0.5) {
+        var a = rnd() * 6.28, r = 90 + rnd() * 160;
+        e.wx = Math.max(40, Math.min(WORLD.w - 40, p.x + Math.cos(a) * r));
+        e.wy = Math.max(40, Math.min(WORLD.h - 40, p.y + Math.sin(a) * r));
+      } else {
+        e.wx = 80 + rnd() * (WORLD.w - 160);
+        e.wy = 80 + rnd() * (WORLD.h - 160);
+      }
+    }
+    moveToward(e, e.wx, e.wy, sp);
+  }
+  function nearestFoe(range) {
+    var p = G.player, best = null, bd = 1e9;
+    G.enemies.forEach(function (e) {
+      if (e.dead > 0) return;
+      var d = Math.hypot(e.x - p.x, e.y - p.y);
+      if (d <= range && d < bd) { bd = d; best = e; }
+    });
+    return best;
+  }
+
   /* ---------------- update ---------------- */
   function update(dt) {
     if (!G || !G.running) return;
+    if (!$("sheet").classList.contains("hidden")) { hud(); return; }
     G.t += dt;
     G.dayT += dt;
     if (G.dayT >= B.daySeconds) {
@@ -183,7 +241,7 @@
       if (G.day > B.daysToWin) { finish("win"); return; }
       toast(S.day + " " + G.day);
     }
-    var p = G.player, w = G.wolf;
+    var p = G.player;
     var phase = G.dayT / B.daySeconds;
     G.night = phase >= B.nightStart ? Math.min(1, (phase - B.nightStart) / 0.16) : 0;
 
@@ -242,62 +300,61 @@
     if (G.hunger <= 0) G.hp -= B.starveDamagePerSec * dt;
     else if (G.hunger > 50 && G.hp < G.hpMax) G.hp = Math.min(G.hpMax, G.hp + 0.45 * dt);
 
-    /* wolf */
-    if (w.dead > 0) {
-      w.dead -= dt;
-      if (w.dead <= 0) {
-        w.hp = w.hpMax; w.state = "wander";
-        var ang = rnd() * 6.28, rad = 460 + rnd() * 120;
-        w.x = Math.max(60, Math.min(WORLD.w - 60, p.x + Math.cos(ang) * rad));
-        w.y = Math.max(60, Math.min(WORLD.h - 60, p.y + Math.sin(ang) * rad));
-        w.wx = w.x; w.wy = w.y;
-      }
-    } else {
-      var dist = Math.hypot(p.x - w.x, p.y - w.y);
-      var aggro = C.enemy.aggroRange * (G.night > 0.4 ? 1.4 : 1);
-      /* the wolf hunts on its own timer, and always at night */
-      if (w.huntFor > 0) w.huntFor -= dt;
-      else {
-        w.huntT -= dt;
-        if (w.huntT <= 0 || G.night > 0.4) { w.huntFor = 14; w.huntT = 28; }
-      }
-      if (dist < aggro) w.state = "chase";
-      else if (w.huntFor > 0) w.state = "hunt";
-      else if (dist > aggro * 1.6) w.state = "wander";
-      var wsp = C.enemy.speed * (G.night > 0.4 ? B.nightWolfSpeed : 1) * dt;
-      var mx = 0, my = 0;
-      if (w.state === "chase") { mx = p.x - w.x; my = p.y - w.y; }
-      else if (w.state === "hunt") { mx = p.x - w.x; my = p.y - w.y; wsp *= 0.8; }
-      else {
-        if (Math.hypot(w.wx - w.x, w.wy - w.y) < 24) {
-          if (rnd() < 0.55) {
-            /* drift toward the player so the wolf is a real threat */
-            var ang2 = rnd() * 6.28, rad2 = 90 + rnd() * 150;
-            w.wx = Math.max(50, Math.min(WORLD.w - 50, p.x + Math.cos(ang2) * rad2));
-            w.wy = Math.max(50, Math.min(WORLD.h - 50, p.y + Math.sin(ang2) * rad2));
-          } else {
-            w.wx = 80 + rnd() * (WORLD.w - 160); w.wy = 80 + rnd() * (WORLD.h - 160);
-          }
+    /* enemies */
+    G.enemies.forEach(function (e) {
+      if (e.dead > 0) {
+        e.dead -= dt;
+        if (e.dead <= 0) {
+          var z = ZONES.filter(function (q) { return q.id === e.zoneId; })[0] || ZONES[0];
+          var fresh = spawnEnemy(e.def, z);
+          e.x = fresh.x; e.y = fresh.y; e.wx = fresh.x; e.wy = fresh.y;
+          e.hp = e.hpMax; e.state = "wander"; e.atk = 0;
         }
-        mx = w.wx - w.x; my = w.wy - w.y;
-        wsp *= 0.45;
+        return;
       }
-      var md = Math.hypot(mx, my) || 1;
-      w.x += mx / md * wsp; w.y += my / md * wsp;
-      w.x = Math.max(40, Math.min(WORLD.w - 40, w.x));
-      w.y = Math.max(40, Math.min(WORLD.h - 40, w.y));
-      if (Math.abs(mx) > 0.5) w.facing = mx > 0 ? 1 : -1;
-      w.step += dt * (w.state === "chase" ? 11 : (w.state === "hunt" ? 8 : 6));
-      if (w.hurt > 0) w.hurt -= dt * 3;
-      if (w.atk > 0) w.atk -= dt;
-      if (dist <= C.enemy.attackRange && w.atk <= 0) {
-        w.atk = C.enemy.attackCooldown;
-        G.hp -= C.enemy.damage;
-        G.shake = 9; G.flash = 0.5;
-        float(p.x, p.y - 34, "-" + C.enemy.damage, "#ff9a8f");
-        toast(S.hurt);
+      var d = e.def, dist = Math.hypot(p.x - e.x, p.y - e.y);
+      var fireD = Math.hypot(G.fire.x - e.x, G.fire.y - e.y);
+      if (d.kind !== "prey" && fireD < (B.fireSafe || 140)) {
+        /* scared of the fire: back off and forget the hunt */
+        e.state = "wander"; e.huntFor = 0;
+        var fx = e.x - G.fire.x, fy = e.y - G.fire.y, fm = Math.hypot(fx, fy) || 1;
+        e.x += fx / fm * d.speed * dt; e.y += fy / fm * d.speed * dt;
+        return;
       }
-    }
+      if (d.kind === "prey") {
+        if (dist < d.aggroRange) {
+          var ax = e.x - p.x, ay = e.y - p.y, m = Math.hypot(ax, ay) || 1;
+          e.x += ax / m * d.speed * dt; e.y += ay / m * d.speed * dt;
+          if (Math.abs(ax) > 0.5) e.facing = ax > 0 ? 1 : -1;
+          e.step += dt * 14;
+        } else wanderEnemy(e, dt, d.speed * 0.3);
+      } else {
+        var aggro = d.aggroRange * (G.night > 0.4 ? 1.4 : 1);
+        if (e.huntFor > 0) e.huntFor -= dt;
+        else {
+          e.huntT -= dt;
+          if (e.huntT <= 0 || G.night > 0.4) { e.huntFor = 14; e.huntT = 26; }
+        }
+        if (dist < aggro) e.state = "chase";
+        else if (e.huntFor > 0) e.state = "hunt";
+        else e.state = "wander";
+        var sp = d.speed * (G.night > 0.4 ? B.nightWolfSpeed : 1) * dt;
+        if (e.state === "chase") moveToward(e, p.x, p.y, sp);
+        else if (e.state === "hunt") moveToward(e, p.x, p.y, sp * 0.8);
+        else wanderEnemy(e, dt, sp * 0.45);
+        if (e.hurt > 0) e.hurt -= dt * 3;
+        if (e.atk > 0) e.atk -= dt;
+        if (d.damage > 0 && dist <= d.attackRange && e.atk <= 0) {
+          e.atk = d.attackCooldown;
+          G.hp -= d.damage;
+          G.shake = 9; G.flash = 0.5;
+          float(p.x, p.y - 34, "-" + d.damage, "#ff9a8f");
+          toast(d.kind === "human" ? S.banditNear : S.hurt);
+        }
+      }
+      e.x = Math.max(30, Math.min(WORLD.w - 30, e.x));
+      e.y = Math.max(30, Math.min(WORLD.h - 30, e.y));
+    });
 
     /* effects */
     for (var i = G.fx.length - 1; i >= 0; i--) {
@@ -352,25 +409,32 @@
     if (!G || !G.running) return false;
     if (!G.tools.spear) { toast(S.notEnough); return false; }
     if (G.atkCd > 0) return false;
-    var p = G.player, w = G.wolf;
-    if (w.dead > 0) return false;
-    var d = Math.hypot(w.x - p.x, w.y - p.y);
-    if (d > B.attackRange) { toast(S.tooFar); return false; }
+    var p = G.player, target = nearestFoe(B.attackRange);
+    if (!target) { toast(S.tooFar); return false; }
     G.atkCd = B.attackCooldown;
     p.swing = 0.28;
     var dmg = stat("spear", "damage", 8);
-    w.hp -= dmg; w.hurt = 1; w.state = "chase";
-    float(w.x, w.y - 26, "-" + dmg, "#ffd28f");
-    if (w.hp <= 0) { w.dead = 22; w.hp = 0; toast(S.hit + " " + C.enemy.name); }
+    target.hp -= dmg; target.hurt = 1; target.state = "chase";
+    float(target.x, target.y - 26, "-" + dmg, "#ffd28f");
+    if (target.hp <= 0) {
+      target.hp = 0;
+      target.dead = target.def.kind === "prey" ? 8 : 22;
+      var loot = target.def.loot || {}, got = [];
+      for (var k in loot) { G.inv[k] = (G.inv[k] || 0) + loot[k]; got.push(loot[k] + " " + (S[k] || k)); }
+      toast((target.def.kind === "prey" ? S.caught : S.killed) + " " + target.def.name +
+            (got.length ? " · " + got.join(" · ") : ""));
+      save();
+    }
     hud();
     return true;
   }
   function eat() {
     if (!G || !G.running) return false;
-    if ((G.inv.berries || 0) <= 0) { toast(S.notEnough); return false; }
-    G.inv.berries--;
-    G.hunger = Math.min(G.hungerMax, G.hunger + C.foods[0].hunger);
-    toast(S.ate + " " + S.berries);
+    var food = (C.foods || []).filter(function (f) { return (G.inv[f.id] || 0) > 0; })[0];
+    if (!food) { toast(S.notEnough); return false; }
+    G.inv[food.id]--;
+    G.hunger = Math.min(G.hungerMax, G.hunger + food.hunger);
+    toast(S.ate + " " + food.name);
     hud();
     return true;
   }
@@ -389,17 +453,20 @@
     $("hpFill").style.width = Math.max(0, G.hp / G.hpMax * 100) + "%";
     $("hungerFill").style.width = Math.max(0, G.hunger / G.hungerMax * 100) + "%";
     $("dayLabel").textContent = S.day + " " + G.day;
-    $("phaseLabel").textContent = G.night > 0.3 ? S.hintNight.split(" — ")[0] : "نهار";
     setRes("resWood", G.inv.wood);
     setRes("resStone", G.inv.stone);
     setRes("resBerries", G.inv.berries);
+    setRes("resMeat", G.inv.meat || 0);
     var atk = $("btnAttack"), eat = $("btnEat");
     if ($("objText")) $("objText").textContent = objectiveText();
-    var near = Math.hypot(G.wolf.x - G.player.x, G.wolf.y - G.player.y) <= B.attackRange;
-    atk.disabled = !G.tools.spear || G.wolf.dead > 0;
-    eat.disabled = (G.inv.berries || 0) <= 0;
-    atk.classList.toggle("primary", !atk.disabled && near);
+    var foe = nearestFoe(B.attackRange);
+    atk.disabled = !G.tools.spear || !foe;
+    eat.disabled = !(C.foods || []).some(function (f) { return (G.inv[f.id] || 0) > 0; });
+    atk.classList.toggle("primary", !atk.disabled);
     eat.classList.toggle("primary", !eat.disabled && G.hunger < 55);
+    var z = zoneAt(G.player.x, G.player.y);
+    var ph = $("phaseLabel");
+    if (ph) ph.textContent = (G.night > 0.3 ? "ليل" : "نهار") + " · " + (z ? z.name : "");
   }
   function setRes(id, v) { var el = $(id); if (el) el.querySelector("b").textContent = v; }
 
@@ -489,6 +556,119 @@
     if (!$("sheet").classList.contains("hidden")) { closeSheet(); return true; }
     return false;
   };
+
+
+  function drawEnemy(e) {
+    var d = e.def, hurt = e.hurt > 0;
+    if (e.dead > 0) {
+      ctx.save();
+      ctx.translate(e.x, e.y + 4);
+      ctx.fillStyle = "rgba(0,0,0,.28)";
+      ctx.beginPath(); ctx.ellipse(0, 8, 26, 7, 0, 0, 6.29); ctx.fill();
+      ctx.scale(e.facing, 1);
+      if (d.kind === "human") {
+        ctx.fillStyle = "#5b4a3a";
+        ctx.beginPath(); ctx.roundRect(-22, -6, 44, 12, 5); ctx.fill();
+        ctx.fillStyle = "#b9856a";
+        ctx.beginPath(); ctx.arc(26, 0, 7, 0, 6.29); ctx.fill();
+        ctx.strokeStyle = "#8a5a3a"; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(-6, -6); ctx.lineTo(4, -16); ctx.stroke();
+      } else if (d.kind === "prey") {
+        ctx.fillStyle = "#b9b4ac";
+        ctx.beginPath(); ctx.ellipse(0, 0, 12, 7, 0, 0, 6.29); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(14, -2, 6, 5, 0, 0, 6.29); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(12, -12, 2, 6, 0.4, 0, 6.29); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(17, -12, 2, 6, 0.2, 0, 6.29); ctx.fill();
+      } else {
+        ctx.fillStyle = "#7d848c";
+        ctx.beginPath(); ctx.ellipse(0, 0, 25, 9, 0, 0, 6.29); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(24, 2, 10, 7, 0, 0, 6.29); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(29, -2); ctx.lineTo(41, 4); ctx.lineTo(29, 7); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = "#7d848c"; ctx.lineWidth = 4; ctx.lineCap = "round";
+        [[-12, -12], [-4, -14], [6, -13], [13, -11]].forEach(function (l) {
+          ctx.beginPath(); ctx.moveTo(l[0], 0); ctx.lineTo(l[0] + 2, l[1]); ctx.stroke();
+        });
+      }
+      ctx.strokeStyle = "#23231f"; ctx.lineWidth = 1.6;
+      [[22, -2], [26, 2]].forEach(function (q) {
+        ctx.beginPath(); ctx.moveTo(q[0] - 2, q[1] - 2); ctx.lineTo(q[0] + 2, q[1] + 2);
+        ctx.moveTo(q[0] + 2, q[1] - 2); ctx.lineTo(q[0] - 2, q[1] + 2); ctx.stroke();
+      });
+      ctx.restore();
+      return;
+    }
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    ctx.fillStyle = "rgba(0,0,0,.3)";
+    ctx.beginPath(); ctx.ellipse(0, 13, d.kind === "prey" ? 14 : 26, 6, 0, 0, 6.29); ctx.fill();
+    ctx.scale(e.facing, 1);
+    var gait = Math.sin(e.step) * 4;
+
+    if (d.kind === "prey") {
+      ctx.fillStyle = hurt ? "#efe6dc" : "#c6c0b7";
+      ctx.beginPath(); ctx.ellipse(0, 0, 13, 8, 0, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.arc(13, -5, 6.5, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(11, -15, 2.2, 7, 0.35, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(16, -14, 2.2, 7, 0.15, 0, 6.29); ctx.fill();
+      ctx.fillStyle = "#f4efe8";
+      ctx.beginPath(); ctx.arc(-12, -1, 3.4, 0, 6.29); ctx.fill();
+      ctx.fillStyle = "#2a2a2a";
+      ctx.beginPath(); ctx.arc(17, -6, 1.5, 0, 6.29); ctx.fill();
+      ctx.strokeStyle = "#b3ada4"; ctx.lineWidth = 2.6; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(-4, 6); ctx.lineTo(-4 + gait, 12); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(6, 6); ctx.lineTo(6 - gait, 12); ctx.stroke();
+    } else if (d.kind === "human") {
+      /* bandit: dark coat, red bandana, club */
+      ctx.strokeStyle = "#2f2a26"; ctx.lineWidth = 4; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(-4, 6); ctx.lineTo(-4 + gait, 14); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(4, 6); ctx.lineTo(4 - gait, 14); ctx.stroke();
+      ctx.fillStyle = hurt ? "#d8c2b4" : "#463c34";
+      ctx.beginPath(); ctx.roundRect(-10, -14, 20, 22, 6); ctx.fill();
+      ctx.fillStyle = "#8f5a4a";
+      ctx.fillRect(-10, -4, 20, 3);
+      ctx.fillStyle = "#c9a084";
+      ctx.beginPath(); ctx.arc(0, -20, 8, 0, 6.29); ctx.fill();
+      ctx.fillStyle = "#b4483c";
+      ctx.beginPath(); ctx.roundRect(-9, -24, 18, 7, 3); ctx.fill();
+      ctx.fillStyle = "#23231f";
+      ctx.beginPath(); ctx.arc(3, -19, 1.6, 0, 6.29); ctx.fill();
+      ctx.strokeStyle = "#8a6a44"; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(9, -8); ctx.lineTo(22, -18); ctx.stroke();
+      ctx.fillStyle = "#6b5232";
+      ctx.beginPath(); ctx.ellipse(23, -19, 5, 4, -0.6, 0, 6.29); ctx.fill();
+    } else {
+      /* wolf */
+      var fur = hurt ? "#e8d8d0" : (G.night > 0.4 ? "#848a92" : "#939aa2");
+      var dark = hurt ? "#c9b6ad" : (G.night > 0.4 ? "#6a7078" : "#787f88");
+      ctx.strokeStyle = dark; ctx.lineWidth = 4; ctx.lineCap = "round";
+      [[-14, gait], [-6, -gait], [7, -gait], [14, gait]].forEach(function (l) {
+        ctx.beginPath(); ctx.moveTo(l[0], 4); ctx.lineTo(l[0] + l[1] * 0.5, 15); ctx.stroke();
+      });
+      ctx.strokeStyle = fur; ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.moveTo(-22, -3); ctx.quadraticCurveTo(-34, -10, -31, -22); ctx.stroke();
+      ctx.fillStyle = fur;
+      ctx.beginPath(); ctx.ellipse(-31, -24, 7, 9, 0.4, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0, 0, 23, 9, 0, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(13, -2, 12, 10, 0, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(27, -6, 10, 8, 0, 0, 6.29); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(31, -12); ctx.lineTo(43, -3); ctx.lineTo(31, 1); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#2a2a2a";
+      ctx.beginPath(); ctx.arc(42, -3, 2.4, 0, 6.29); ctx.fill();
+      ctx.fillStyle = dark;
+      ctx.beginPath(); ctx.moveTo(20, -12); ctx.lineTo(21, -26); ctx.lineTo(28, -12); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(29, -12); ctx.lineTo(34, -25); ctx.lineTo(37, -11); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = G.night > 0.25 ? "#ffd36b" : "#23231f";
+      ctx.beginPath(); ctx.arc(29, -9, 2.1, 0, 6.29); ctx.fill();
+    }
+    ctx.restore();
+    if (e.hp < e.hpMax) {
+      ctx.fillStyle = "rgba(0,0,0,.55)";
+      ctx.fillRect(e.x - 22, e.y - 46, 44, 5);
+      ctx.fillStyle = d.kind === "prey" ? "#c9c3ba" : "#e0655f";
+      ctx.fillRect(e.x - 22, e.y - 46, 44 * (e.hp / e.hpMax), 5);
+    }
+  }
 
   /* ---------------- render ---------------- */
   var tufts = (function () {
@@ -600,73 +780,7 @@
     });
 
     /* wolf */
-    var w = G.wolf;
-    if (w.dead <= 0) {
-      ctx.save();
-      ctx.translate(w.x, w.y);
-      ctx.fillStyle = "rgba(0,0,0,.3)";
-      ctx.beginPath(); ctx.ellipse(0, 13, 27, 7, 0, 0, 6.29); ctx.fill();
-      ctx.scale(w.facing, 1);
-      var hurt = w.hurt > 0;
-      var fur = hurt ? "#e8d8d0" : (G.night > 0.4 ? "#848a92" : "#939aa2");
-      var dark = hurt ? "#c9b6ad" : (G.night > 0.4 ? "#6a7078" : "#787f88");
-      var gait = Math.sin(w.step) * 4;
-      /* legs */
-      ctx.strokeStyle = dark; ctx.lineWidth = 4; ctx.lineCap = "round";
-      [[-14, gait], [-6, -gait], [7, -gait], [14, gait]].forEach(function (l) {
-        ctx.beginPath(); ctx.moveTo(l[0], 4); ctx.lineTo(l[0] + l[1] * 0.5, 15); ctx.stroke();
-      });
-      /* bushy tail */
-      ctx.strokeStyle = fur; ctx.lineWidth = 7;
-      ctx.beginPath(); ctx.moveTo(-22, -3); ctx.quadraticCurveTo(-34, -10, -31, -22); ctx.stroke();
-      ctx.fillStyle = fur;
-      ctx.beginPath(); ctx.ellipse(-31, -24, 7, 9, 0.4, 0, 6.29); ctx.fill();
-      /* lean body */
-      ctx.beginPath(); ctx.ellipse(0, 0, 23, 9, 0, 0, 6.29); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(13, -2, 12, 10, 0, 0, 6.29); ctx.fill();
-      /* head */
-      ctx.beginPath(); ctx.ellipse(27, -6, 10, 8, 0, 0, 6.29); ctx.fill();
-      /* long snout */
-      ctx.beginPath();
-      ctx.moveTo(31, -12); ctx.lineTo(43, -3); ctx.lineTo(31, 1); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = "#2a2a2a";
-      ctx.beginPath(); ctx.arc(42, -3, 2.4, 0, 6.29); ctx.fill();
-      /* pointed ears */
-      ctx.fillStyle = dark;
-      ctx.beginPath(); ctx.moveTo(20, -12); ctx.lineTo(21, -26); ctx.lineTo(28, -12); ctx.closePath(); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(29, -12); ctx.lineTo(34, -25); ctx.lineTo(37, -11); ctx.closePath(); ctx.fill();
-      /* eyes */
-      ctx.fillStyle = G.night > 0.25 ? "#ffd36b" : "#23231f";
-      ctx.beginPath(); ctx.arc(29, -9, 2.1, 0, 6.29); ctx.fill();
-      ctx.restore();
-      if (w.hp < w.hpMax) {
-        ctx.fillStyle = "rgba(0,0,0,.55)";
-        ctx.fillRect(w.x - 22, w.y - 46, 44, 5);
-        ctx.fillStyle = "#e0655f";
-        ctx.fillRect(w.x - 22, w.y - 46, 44 * (w.hp / w.hpMax), 5);
-      }
-    } else {
-      /* dead wolf: lying on its side, legs up, eyes closed */
-      ctx.save();
-      ctx.translate(w.x, w.y + 4);
-      ctx.fillStyle = "rgba(0,0,0,.28)";
-      ctx.beginPath(); ctx.ellipse(0, 8, 30, 7, 0, 0, 6.29); ctx.fill();
-      ctx.scale(w.facing, 1);
-      ctx.fillStyle = "#7d848c";
-      ctx.beginPath(); ctx.ellipse(0, 0, 25, 9, 0, 0, 6.29); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(24, 2, 10, 7, 0, 0, 6.29); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(29, -2); ctx.lineTo(41, 4); ctx.lineTo(29, 7); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = "#7d848c"; ctx.lineWidth = 4; ctx.lineCap = "round";
-      [[-12, -12], [-4, -14], [6, -13], [13, -11]].forEach(function (l) {
-        ctx.beginPath(); ctx.moveTo(l[0], 0); ctx.lineTo(l[0] + 2, l[1]); ctx.stroke();
-      });
-      ctx.strokeStyle = "#23231f"; ctx.lineWidth = 1.6;
-      [[25, -2], [29, 2]].forEach(function (p2) {
-        ctx.beginPath(); ctx.moveTo(p2[0] - 2, p2[1] - 2); ctx.lineTo(p2[0] + 2, p2[1] + 2);
-        ctx.moveTo(p2[0] + 2, p2[1] - 2); ctx.lineTo(p2[0] - 2, p2[1] + 2); ctx.stroke();
-      });
-      ctx.restore();
-    }
+    G.enemies.forEach(function (e) { drawEnemy(e); });
 
     /* player */
     var p = G.player;
@@ -767,7 +881,10 @@
       hp: G.hp, hunger: G.hunger, inv: JSON.parse(JSON.stringify(G.inv)),
       tools: JSON.parse(JSON.stringify(G.tools)), up: JSON.parse(JSON.stringify(G.up)), built: G.built, objective: objectiveText(),
       player: { x: G.player.x, y: G.player.y },
-      wolf: { x: G.wolf.x, y: G.wolf.y, hp: G.wolf.hp, state: G.wolf.state, dead: G.wolf.dead > 0 },
+      zone: (zoneAt(G.player.x, G.player.y) || {}).name || "",
+      enemies: G.enemies.map(function (e) {
+        return { kind: e.def.kind, id: e.def.id, x: e.x, y: e.y, hp: e.hp, dead: e.dead > 0 };
+      }),
       cam: { x: G.cam.x, y: G.cam.y },
       nodes: G.nodes.map(function (n) { return { kind: n.kind, x: n.x, y: n.y, stock: n.stock }; }),
       target: G.target ? (G.target.node ? { node: { x: G.target.node.x, y: G.target.node.y, kind: G.target.node.kind } } : { x: G.target.x, y: G.target.y }) : null,
