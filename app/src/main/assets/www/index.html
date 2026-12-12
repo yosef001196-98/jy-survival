@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#141a17">
+<title>نجاة</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage">
+  <canvas id="cv"></canvas>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div class="hud-row">
+      <div class="hud-day"><span id="dayLabel">اليوم ١</span><span id="phaseLabel">نهار</span></div>
+      <div class="hud-bars">
+        <div class="bar hp"><i id="hpFill"></i><span class="bar-ic" data-icon="heart"></span></div>
+        <div class="bar hunger"><i id="hungerFill"></i><span class="bar-ic" data-icon="food"></span></div>
+      </div>
+    </div>
+    <div class="hud-res">
+      <span class="res" id="resWood"><b>0</b><em>خشب</em></span>
+      <span class="res" id="resStone"><b>0</b><em>حجر</em></span>
+      <span class="res" id="resBerries"><b>0</b><em>توت</em></span>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <!-- Controls -->
+  <div id="controls">
+    <button id="btnCraft" class="ctl"><span class="ctl-ic" data-icon="craft"></span><span>اصنع</span></button>
+    <button id="btnAttack" class="ctl primary" disabled><span class="ctl-ic" data-icon="spear"></span><span>اهجم</span></button>
+    <button id="btnEat" class="ctl" disabled><span class="ctl-ic" data-icon="food"></span><span>كل</span></button>
+  </div>
+
+  <!-- Craft sheet -->
+  <div id="sheet" class="hidden">
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <h2>الشنطة والصناعة</h2>
+        <button id="sheetClose" class="x" aria-label="إغلاق"><span data-icon="close"></span></button>
+      </div>
+      <div id="sheetList"></div>
+    </div>
+  </div>
+
+  <!-- Start / end overlay -->
+  <div id="overlay">
+    <div class="ov-card">
+      <div class="ov-mark" data-icon="fire"></div>
+      <h1 id="ovTitle">نجاة</h1>
+      <p id="ovBody">اصمد تلات أيام في الغابة. اجمع خشب وحجر، اصنع فأس ورمح، وخلّي بالك من الذئب.</p>
+      <button id="ovBtn" class="big">ابدأ</button>
+    </div>
+  </div>
+</div>
+<script src="data/game.js"></script>
+<script src="icons.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
