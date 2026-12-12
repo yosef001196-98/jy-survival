@@ -18,7 +18,8 @@ window.JY_CONTENT = {
     "nightStart": 0.58,
     "nightWolfSpeed": 1.12,
     "saveEverySec": 4,
-    "fireSafe": 140
+    "fireSafe": 140,
+    "spawnSafe": 420
   },
   "strings": {
     "appName": "نجاة",
@@ -203,7 +204,7 @@ window.JY_CONTENT = {
       "name": "ذئب",
       "kind": "beast",
       "hp": 26,
-      "damage": 7,
+      "damage": 6,
       "speed": 74,
       "aggroRange": 120,
       "attackRange": 30,
@@ -214,8 +215,8 @@ window.JY_CONTENT = {
       "id": "bandit",
       "name": "قطّاع طريق",
       "kind": "human",
-      "hp": 40,
-      "damage": 9,
+      "hp": 34,
+      "damage": 7,
       "speed": 56,
       "aggroRange": 165,
       "attackRange": 34,

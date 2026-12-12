@@ -42,12 +42,13 @@
     return (C.enemies || []).filter(function (e) { return e.id === id; })[0];
   }
   function spawnEnemy(def, z) {
-    var x, y, tries = 0;
+    var x, y, tries = 0, safe = B.spawnSafe || 420;
+    var sx = ZONES[0].x + ZONES[0].w / 2, sy = ZONES[0].y + ZONES[0].h / 2;
     do {
       x = z.x + 90 + rnd() * (z.w - 180);
       y = z.y + 90 + rnd() * (z.h - 180);
       tries++;
-    } while (tries < 40 && Math.hypot(x - (z.x + z.w / 2), y - (z.y + z.h / 2)) < 120);
+    } while (tries < 60 && Math.hypot(x - sx, y - sy) < safe);
     return { def: def, zoneId: z.id, x: x, y: y, hp: def.hp, hpMax: def.hp, state: "wander",
              wx: x, wy: y, atk: 0, dead: 0, step: 0, facing: 1, hurt: 0, huntT: 30 + rnd() * 12, huntFor: 0 };
   }
