@@ -60,6 +60,7 @@
       hunger: B.hungerMax, hungerMax: B.hungerMax,
       inv: { wood: 0, stone: 0, berries: 0 },
       tools: { axe: false, spear: false },
+      up: { axe: 1, spear: 1 }, built: false, saveT: 0,
       nodes: nodes,
       player: { x: spawn.x, y: spawn.y, dir: 1, step: 0, moving: false, swing: 0 },
       wolf: { x: spawn.x + 560, y: spawn.y - 380, hp: C.enemy.hp, hpMax: C.enemy.hp,
@@ -73,6 +74,68 @@
   function near(list, x, y, d) {
     for (var i = 0; i < list.length; i++) if (Math.hypot(list[i].x - x, list[i].y - y) < d) return true;
     return false;
+  }
+
+  /* ---------------- content helpers ---------------- */
+  function itemById(id) { return C.items.filter(function (i) { return i.id === id; })[0]; }
+  function lvl(of) { return (G && G.up && G.up[of]) || 1; }
+  function stat(of, key, fallback) {
+    var base = itemById(of), v = base && base.effect[key] != null ? base.effect[key] : fallback;
+    var up = itemById(of + "2");
+    if (lvl(of) >= 2 && up && up.effect[key] != null) v = up.effect[key];
+    return v;
+  }
+  function canAfford(cost) { for (var k in cost) if ((G.inv[k] || 0) < cost[k]) return false; return true; }
+  function pay(cost) { for (var k in cost) G.inv[k] -= cost[k]; }
+
+  /* ---------------- save / resume ---------------- */
+  var SAVE = "jysave1";
+  function save() {
+    if (!G || !G.running) return;
+    try {
+      localStorage.setItem(SAVE, JSON.stringify({
+        v: 1, day: G.day, dayT: G.dayT, hp: G.hp, hunger: G.hunger,
+        inv: G.inv, tools: G.tools, up: G.up, built: G.built,
+        x: G.player.x, y: G.player.y,
+        stocks: G.nodes.map(function (n) { return n.stock; }),
+        wolf: { x: G.wolf.x, y: G.wolf.y, hp: G.wolf.hp }
+      }));
+    } catch (e) { }
+  }
+  function saved() {
+    try { var raw = localStorage.getItem(SAVE); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+  }
+  function clearSave() { try { localStorage.removeItem(SAVE); } catch (e) { } }
+
+  function resume() {
+    var s = saved();
+    if (!s) { start(); return; }
+    G = newGame();
+    G.day = s.day || 1; G.dayT = s.dayT || 0;
+    G.hp = typeof s.hp === "number" ? s.hp : B.playerHp;
+    G.hunger = typeof s.hunger === "number" ? s.hunger : B.hungerMax;
+    G.inv = { wood: 0, stone: 0, berries: 0 };
+    if (s.inv) for (var k in G.inv) if (typeof s.inv[k] === "number") G.inv[k] = s.inv[k];
+    G.tools = { axe: !!(s.tools && s.tools.axe), spear: !!(s.tools && s.tools.spear) };
+    G.up = { axe: (s.up && s.up.axe) || 1, spear: (s.up && s.up.spear) || 1 };
+    G.built = !!s.built;
+    if (typeof s.x === "number") { G.player.x = s.x; G.player.y = s.y; G.cam.x = s.x; G.cam.y = s.y; }
+    if (Array.isArray(s.stocks)) s.stocks.forEach(function (v, i) { if (G.nodes[i]) G.nodes[i].stock = v; });
+    if (s.wolf) { G.wolf.x = s.wolf.x; G.wolf.y = s.wolf.y; G.wolf.hp = s.wolf.hp; G.wolf.wx = s.wolf.x; G.wolf.wy = s.wolf.y; }
+    G.running = true;
+    $("overlay").classList.add("hidden");
+    closeSheet(); hud();
+    toast(S.hint);
+  }
+
+  function objectiveText() {
+    if (!G) return "";
+    var have = {
+      axe: !!G.tools.axe, spear: !!G.tools.spear,
+      axe2: lvl("axe") >= 2, spear2: lvl("spear") >= 2, beacon: !!G.built
+    };
+    for (var i = 0; i < C.objectives.length; i++) if (!have[C.objectives[i].id]) return C.objectives[i].text;
+    return "";
   }
 
   /* ---------------- layout ---------------- */
@@ -146,12 +209,12 @@
           if (n.stock <= 0) { G.target = null; G.gather = null; }
           else {
             if (!G.gather || G.gather.node !== n) G.gather = { node: n, t: 0, dur: 1.15 };
-            var speed = G.tools.axe && n.kind === "tree" ? C.items[0].effect.gatherSpeed : 1;
+            var speed = G.tools.axe && n.kind === "tree" ? stat("axe", "gatherSpeed", 1) : 1;
             G.gather.t += dt * speed;
             if (G.gather.t >= G.gather.dur) {
               G.gather.t = 0;
               var amount = n.def.amount;
-              if (G.tools.axe && n.kind === "tree") amount += C.items[0].effect.woodBonus;
+              if (G.tools.axe && n.kind === "tree") amount += stat("axe", "woodBonus", 0);
               G.inv[n.def.gives] = (G.inv[n.def.gives] || 0) + amount;
               n.stock--; n.hit = 1;
               float(n.x, n.y - 26, "+" + amount + " " + S[n.def.gives], "#c8f0b8");
@@ -162,6 +225,8 @@
       }
     }
     if (G.atkCd > 0) G.atkCd -= dt;
+    G.saveT += dt;
+    if (G.saveT >= (B.saveEverySec || 4)) { G.saveT = 0; save(); }
 
     /* resource regrow */
     G.nodes.forEach(function (n) {
@@ -258,16 +323,31 @@
 
   /* ---------------- actions ---------------- */
   function craft(id) {
-    if (!G || !G.running || G.tools[id]) return false;
-    var item = C.items.filter(function (i) { return i.id === id; })[0];
+    if (!G || !G.running) return false;
+    var item = itemById(id);
     if (!item) return false;
-    for (var k in item.cost) if ((G.inv[k] || 0) < item.cost[k]) { toast(S.notEnough); return false; }
-    for (var k2 in item.cost) G.inv[k2] -= item.cost[k2];
-    G.tools[id] = true;
-    toast(S.made + " " + item.name);
-    paintSheet(); hud();
+    if (item.kind === "upgrade") {
+      if (!G.tools[item.of]) { toast(S.needTool); return false; }
+      if (lvl(item.of) >= item.level) return false;
+    } else if (G.tools[id]) return false;
+    if (!canAfford(item.cost)) { toast(S.notEnough); return false; }
+    pay(item.cost);
+    if (item.kind === "upgrade") { G.up[item.of] = item.level; toast(S.upgraded + " " + item.name); }
+    else { G.tools[id] = true; toast(S.made + " " + item.name); }
+    paintSheet(); hud(); save();
     return true;
   }
+  function build(id) {
+    var b = (C.builds || []).filter(function (x) { return x.id === id; })[0];
+    if (!b || !G || !G.running || G.built) return false;
+    if (!canAfford(b.cost)) { toast(S.notEnough); return false; }
+    pay(b.cost);
+    G.built = true;
+    toast(S.built + " " + b.name);
+    finish("win", S.beaconWin, S.goalTitle);
+    return true;
+  }
+
   function attack() {
     if (!G || !G.running) return false;
     if (!G.tools.spear) { toast(S.notEnough); return false; }
@@ -278,7 +358,7 @@
     if (d > B.attackRange) { toast(S.tooFar); return false; }
     G.atkCd = B.attackCooldown;
     p.swing = 0.28;
-    var dmg = C.items[1].effect.damage;
+    var dmg = stat("spear", "damage", 8);
     w.hp -= dmg; w.hurt = 1; w.state = "chase";
     float(w.x, w.y - 26, "-" + dmg, "#ffd28f");
     if (w.hp <= 0) { w.dead = 22; w.hp = 0; toast(S.hit + " " + C.enemy.name); }
@@ -314,6 +394,7 @@
     setRes("resStone", G.inv.stone);
     setRes("resBerries", G.inv.berries);
     var atk = $("btnAttack"), eat = $("btnEat");
+    if ($("objText")) $("objText").textContent = objectiveText();
     var near = Math.hypot(G.wolf.x - G.player.x, G.wolf.y - G.player.y) <= B.attackRange;
     atk.disabled = !G.tools.spear || G.wolf.dead > 0;
     eat.disabled = (G.inv.berries || 0) <= 0;
@@ -325,41 +406,56 @@
   function paintSheet() {
     var list = $("sheetList");
     list.innerHTML = "";
+    var rows = [];
     C.items.forEach(function (item) {
-      var owned = G && G.tools[item.id];
+      var owned = item.kind === "upgrade" ? lvl(item.of) >= item.level : !!G.tools[item.id];
+      rows.push({ item: item, owned: owned, kind: item.kind || "tool" });
+    });
+    (C.builds || []).forEach(function (b) { rows.push({ item: b, owned: G.built, kind: "build" }); });
+    rows.forEach(function (r) {
+      var item = r.item;
       var row = document.createElement("div");
-      row.className = "item" + (owned ? " owned" : "");
+      row.className = "item" + (r.owned ? " owned" : "");
       var costHtml = Object.keys(item.cost).map(function (k) {
-        var have = G ? (G.inv[k] || 0) : 0, need = item.cost[k];
+        var have = G.inv[k] || 0, need = item.cost[k];
         return '<span class="chip' + (have >= need ? " ok" : "") + '">' + need + " " + S[k] + " (" + have + ")</span>";
       }).join("");
+      var icon = r.kind === "build" ? "fire" : (item.of === "axe" || item.id === "axe" || item.id === "axe2" ? "craft" : "spear");
+      var btnLabel = r.kind === "build" ? S.craft : (item.kind === "upgrade" ? "طوّر" : S.craft);
       row.innerHTML =
-        '<div class="item-ic" data-icon="' + (item.id === "axe" ? "craft" : "spear") + '"></div>' +
+        '<div class="item-ic" data-ic="' + icon + '"></div>' +
         '<div class="item-main"><p class="item-name">' + item.name + "</p>" +
         '<p class="item-desc">' + item.desc + "</p>" +
         '<div class="cost">' + costHtml + "</div></div>" +
-        (owned ? '<span class="owned-tag">موجود</span>' : '<button data-craft="' + item.id + '">' + S.craft + "</button>");
+        (r.owned ? '<span class="owned-tag">' + (r.kind === "build" ? S.built : "موجود") + "</span>"
+                 : '<button data-act="' + item.id + '" data-kind="' + r.kind + '"' + (canAfford(item.cost) ? "" : " disabled") + ">" + btnLabel + "</button>");
       var ic = row.querySelector(".item-ic");
-      if (ic) ic.innerHTML = window.JY_ICONS[ic.getAttribute("data-icon")] || "";
+      if (ic) ic.innerHTML = window.JY_ICONS[ic.getAttribute("data-ic")] || "";
       list.appendChild(row);
     });
-    list.querySelectorAll("[data-craft]").forEach(function (b) {
-      b.addEventListener("click", function () { craft(b.getAttribute("data-craft")); });
+    list.querySelectorAll("[data-act]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        if (b.getAttribute("data-kind") === "build") build(b.getAttribute("data-act"));
+        else craft(b.getAttribute("data-act"));
+      });
     });
   }
 
   function openSheet() { if (!G || !G.running) return; paintSheet(); $("sheet").classList.remove("hidden"); }
   function closeSheet() { $("sheet").classList.add("hidden"); }
 
-  function finish(kind) {
+  function finish(kind, body, title) {
     G.running = false; G.over = kind;
-    $("ovTitle").textContent = kind === "win" ? S.winTitle : S.loseTitle;
-    $("ovBody").textContent = kind === "win" ? S.winBody : S.loseBody;
+    $("ovTitle").textContent = title || (kind === "win" ? S.winTitle : S.loseTitle);
+    $("ovBody").textContent = body || (kind === "win" ? S.winBody : S.loseBody);
     $("ovBtn").textContent = S.restart;
+    $("ovBtn2").classList.add("hidden");
     $("overlay").classList.remove("hidden");
     $("btnAttack").disabled = true;
+    clearSave();
   }
   function start() {
+    clearSave();
     G = newGame();
     G.running = true;
     $("overlay").classList.add("hidden");
@@ -368,7 +464,22 @@
     toast(S.hint);
   }
 
-  $("ovBtn").addEventListener("click", start);
+  function showStart() {
+    var s = saved();
+    $("ovTitle").textContent = S.appName;
+    $("ovBody").textContent = s
+      ? (S.day + " " + s.day + " · " + S.saveOn)
+      : "اصمد في الغابة. اجمع خشب وحجر، اصنع فأس ورمح، طوّر أدواتك، وابنِ علامة النجاة عشان تخلص اللعبة.";
+    $("ovBtn").textContent = s ? S.continueGame : S.start;
+    $("ovBtn2").textContent = S.newRun;
+    $("ovBtn2").classList.toggle("hidden", !s);
+    $("overlay").classList.remove("hidden");
+  }
+  $("ovBtn").addEventListener("click", function () {
+    if (G && G.over) { clearSave(); start(); return; }
+    if (saved()) resume(); else start();
+  });
+  $("ovBtn2").addEventListener("click", function () { clearSave(); start(); });
   $("btnCraft").addEventListener("click", openSheet);
   $("sheetClose").addEventListener("click", closeSheet);
   $("sheet").addEventListener("click", function (e) { if (e.target.id === "sheet") closeSheet(); });
@@ -654,7 +765,7 @@
     return {
       running: G.running, over: G.over, day: G.day, dayT: G.dayT, night: G.night,
       hp: G.hp, hunger: G.hunger, inv: JSON.parse(JSON.stringify(G.inv)),
-      tools: JSON.parse(JSON.stringify(G.tools)),
+      tools: JSON.parse(JSON.stringify(G.tools)), up: JSON.parse(JSON.stringify(G.up)), built: G.built, objective: objectiveText(),
       player: { x: G.player.x, y: G.player.y },
       wolf: { x: G.wolf.x, y: G.wolf.y, hp: G.wolf.hp, state: G.wolf.state, dead: G.wolf.dead > 0 },
       cam: { x: G.cam.x, y: G.cam.y },
@@ -664,7 +775,10 @@
     };
   };
 
+  document.addEventListener("visibilitychange", function () { if (document.hidden) save(); });
+  window.addEventListener("pagehide", save);
   resize();
+  showStart();
   window.__start = start;
   requestAnimationFrame(loop);
 })();

@@ -66,6 +66,18 @@ for k in ("name", "hp", "damage", "speed", "aggroRange", "attackRange", "attackC
     if k not in e:
         errors.append("enemy missing %s" % k)
 
+for b in (c.get("builds") or []):
+    for k in ("id", "name", "desc", "cost"):
+        if k not in b:
+            errors.append("build %r missing %s" % (b.get("id"), k))
+
+objs = need("objectives", list) or []
+if not objs:
+    errors.append("objectives list is empty")
+for o in objs:
+    if "id" not in o or "text" not in o:
+        errors.append("objective %r needs id and text" % (o.get("id"),))
+
 places = need("places", list) or []
 if not places:
     errors.append("places list is empty")

@@ -2,7 +2,7 @@
    Replace the values; keep the keys. Nothing in game.js needs to change. */
 window.JY_CONTENT = {
   "_placeholder": true,
-  "_note": "محتوى مؤقت — يُستبدل بملف المحتوى النهائي بنفس الشكل. الملف ده JSON عادي: عدّل القيم بس وما تغيّرش الأسماء.",
+  "_note": "محتوى مؤقت — يُستبدل بملف المحتوى النهائي بنفس الشكل. الملف JSON عادي: عدّل القيم بس وما تغيّرش الأسماء.",
   "balance": {
     "daySeconds": 60,
     "daysToWin": 3,
@@ -16,7 +16,8 @@ window.JY_CONTENT = {
     "attackDamage": 8,
     "attackCooldown": 0.75,
     "nightStart": 0.62,
-    "nightWolfSpeed": 1.35
+    "nightWolfSpeed": 1.35,
+    "saveEverySec": 4
   },
   "strings": {
     "appName": "نجاة",
@@ -50,7 +51,17 @@ window.JY_CONTENT = {
     "gathered": "جمعت",
     "ate": "أكلت",
     "hit": "ضربة",
-    "hurt": "عضّة"
+    "hurt": "عضّة",
+    "continueGame": "كمّل من حيث ما وقفت",
+    "newRun": "من جديد",
+    "objective": "الهدف",
+    "upgraded": "طوّرت",
+    "built": "بنيت",
+    "saveOn": "التقدم بيتحفظ لوحده",
+    "goalBeacon": "ابنِ علامة النجاة",
+    "beaconWin": "بنيت علامة النجاة وطلعت منها. خلصت اللعبة.",
+    "needTool": "اصنع الأساسي الأول",
+    "goalTitle": "خلصت اللعبة"
   },
   "items": [
     {
@@ -76,6 +87,37 @@ window.JY_CONTENT = {
       },
       "effect": {
         "damage": 8
+      }
+    },
+    {
+      "id": "axe2",
+      "name": "فأس حديدي",
+      "desc": "بيقطع ضعف الخشب في نص الوقت.",
+      "kind": "upgrade",
+      "of": "axe",
+      "level": 2,
+      "cost": {
+        "wood": 8,
+        "stone": 6
+      },
+      "effect": {
+        "woodBonus": 4,
+        "gatherSpeed": 2.4
+      }
+    },
+    {
+      "id": "spear2",
+      "name": "رمح مسنون",
+      "desc": "ضربته أقوى بكتير، بيخلص الذئب في ضربتين.",
+      "kind": "upgrade",
+      "of": "spear",
+      "level": 2,
+      "cost": {
+        "wood": 6,
+        "stone": 7
+      },
+      "effect": {
+        "damage": 16
       }
     }
   ],
@@ -129,6 +171,35 @@ window.JY_CONTENT = {
       "trees": 14,
       "rocks": 9,
       "bushes": 8
+    }
+  ],
+  "builds": [
+    {
+      "id": "beacon",
+      "name": "علامة النجاة",
+      "desc": "خشب وحجر كفاية، وبيه تخلص اللعبة وتكسب.",
+      "cost": {
+        "wood": 14,
+        "stone": 10
+      }
+    }
+  ],
+  "objectives": [
+    {
+      "id": "axe",
+      "text": "اصنع فأس"
+    },
+    {
+      "id": "spear",
+      "text": "اصنع رمح"
+    },
+    {
+      "id": "axe2",
+      "text": "طوّر الفأس"
+    },
+    {
+      "id": "beacon",
+      "text": "ابنِ علامة النجاة"
     }
   ]
 };
