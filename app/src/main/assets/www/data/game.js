@@ -253,7 +253,7 @@ window.JY_CONTENT = {
       "trees": 13,
       "rocks": 5,
       "bushes": 7,
-      "rabbits": 2,
+      "rabbits": 1,
       "bandits": 0,
       "wolves": 1
     },
@@ -267,7 +267,7 @@ window.JY_CONTENT = {
       "trees": 4,
       "rocks": 3,
       "bushes": 11,
-      "rabbits": 3,
+      "rabbits": 2,
       "bandits": 1,
       "wolves": 1
     },
