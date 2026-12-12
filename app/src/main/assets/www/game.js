@@ -63,7 +63,7 @@
       nodes: nodes,
       player: { x: spawn.x, y: spawn.y, dir: 1, step: 0, moving: false, swing: 0 },
       wolf: { x: spawn.x + 560, y: spawn.y - 380, hp: C.enemy.hp, hpMax: C.enemy.hp,
-              state: "wander", wx: spawn.x + 560, wy: spawn.y - 380, atk: 0, dead: 0, huntT: 16, huntFor: 0,
+              state: "wander", wx: spawn.x + 560, wy: spawn.y - 380, atk: 0, dead: 0, huntT: 30, huntFor: 0,
               step: 0, facing: 1, hurt: 0 },
       cam: { x: spawn.x, y: spawn.y },
       target: null, gather: null, atkCd: 0, shake: 0, flash: 0,
@@ -194,7 +194,7 @@
       if (w.huntFor > 0) w.huntFor -= dt;
       else {
         w.huntT -= dt;
-        if (w.huntT <= 0 || G.night > 0.4) { w.huntFor = 14; w.huntT = 22; }
+        if (w.huntT <= 0 || G.night > 0.4) { w.huntFor = 14; w.huntT = 28; }
       }
       if (dist < aggro) w.state = "chase";
       else if (w.huntFor > 0) w.state = "hunt";
