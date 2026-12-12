@@ -910,12 +910,38 @@
       }
     });
 
+    /* night falls on the world only: it is painted before the creatures, so the fight always reads */
+    var p = G.player;
+    if (G.night > 0.02) {
+      var a = G.night * 0.55;
+      ctx.fillStyle = "rgba(6,12,26," + a.toFixed(3) + ")";
+      ctx.fillRect(0, 0, W, H);
+      var px = p.x + ox, py = p.y + oy, fx2 = G.fire.x + ox, fy2 = G.fire.y + oy;
+      ctx.globalCompositeOperation = "destination-out";
+      var pool = function (x, y, r, k) {
+        var g2 = ctx.createRadialGradient(x, y, 4, x, y, r);
+        g2.addColorStop(0, "rgba(0,0,0," + (k * G.night).toFixed(3) + ")");
+        g2.addColorStop(0.6, "rgba(0,0,0," + (k * 0.55 * G.night).toFixed(3) + ")");
+        g2.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = g2;
+        ctx.beginPath(); ctx.arc(x, y, r, 0, 6.29); ctx.fill();
+      };
+      pool(px, py, 300, 0.38);
+      pool(fx2, fy2, 380, 0.9);
+      G.enemies.forEach(function (e) {
+        if (e.dead > 0 || e.state !== "chase") return;
+        var ex = e.x + ox, ey = e.y + oy;
+        if (Math.hypot(ex - px, ey - py) > 380) return;
+        pool(ex, ey, 140, 0.38);
+      });
+      ctx.globalCompositeOperation = "source-over";
+    }
+
     /* wolf */
     var hudBand = H * 0.185;
     G.enemies.forEach(function (e) { if (e.y + oy - 34 < hudBand) return; drawEnemy(e); });
 
     /* player */
-    var p = G.player;
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.fillStyle = "rgba(0,0,0,.3)";
@@ -993,25 +1019,6 @@
 
     ctx.restore();
 
-    /* night */
-    if (G.night > 0.02) {
-      var a = G.night * 0.52;
-      ctx.fillStyle = "rgba(6,12,26," + a.toFixed(3) + ")";
-      ctx.fillRect(0, 0, W, H);
-      var px = p.x + ox, py = p.y + oy, fx2 = G.fire.x + ox, fy2 = G.fire.y + oy;
-      ctx.globalCompositeOperation = "destination-out";
-      var lg1 = ctx.createRadialGradient(px, py, 14, px, py, 300);
-      lg1.addColorStop(0, "rgba(0,0,0," + (0.92 * G.night).toFixed(3) + ")");
-      lg1.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = lg1;
-      ctx.beginPath(); ctx.arc(px, py, 300, 0, 6.29); ctx.fill();
-      var lg2 = ctx.createRadialGradient(fx2, fy2, 10, fx2, fy2, 380);
-      lg2.addColorStop(0, "rgba(0,0,0," + (0.95 * G.night).toFixed(3) + ")");
-      lg2.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = lg2;
-      ctx.beginPath(); ctx.arc(fx2, fy2, 380, 0, 6.29); ctx.fill();
-      ctx.globalCompositeOperation = "source-over";
-    }
     /* vignette */
     var vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.34, W / 2, H / 2, Math.max(W, H) * 0.78);
     vg.addColorStop(0, "rgba(0,0,0,0)");
