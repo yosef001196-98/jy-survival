@@ -810,29 +810,138 @@
     return ctx.createPattern(c, "repeat");
   })();
 
-  function treeLeaves(n) {
-    var leaf = function (r) {
-      ctx.beginPath();
-      ctx.moveTo(-13 + r, -30); ctx.arc(-13, -30, r, 0, 6.29);
-      ctx.moveTo(13 + r, -30); ctx.arc(13, -30, r, 0, 6.29);
-      ctx.moveTo(2 + r, -46); ctx.arc(0, -46, r + 2, 0, 6.29);
-      ctx.moveTo(r - 1, -25); ctx.arc(0, -25, r - 1, 0, 6.29);
-      ctx.fill();
-    };
-    ctx.fillStyle = "#17301f";
-    leaf(18);
-    var cg = ctx.createRadialGradient(-12, -54, 6, -2, -36, 46);
-    cg.addColorStop(0, "#57a86c");
-    cg.addColorStop(0.5, (n.def && n.def.color) || "#356f47");
-    cg.addColorStop(1, "#1f4a2c");
-    ctx.fillStyle = cg;
-    leaf(16);
-    ctx.fillStyle = "rgba(12,40,24,.20)";
-    [[8, -36, 5], [15, -23, 4.5], [-5, -20, 4], [3, -50, 4.5], [-15, -24, 4]].forEach(function (q) {
-      ctx.beginPath(); ctx.arc(q[0], q[1], q[2], 0, 6.29); ctx.fill();
+  /* ground detail that differs per zone: ferns in the forest, dry grass in the plains, pebbles in the hills */
+  var groundMarks = (function () {
+    var r = mulberry32(31337), out = [];
+    ZONES.forEach(function (z) {
+      var count = Math.round((z.w * z.h) / 14000);
+      for (var i = 0; i < count; i++) {
+        out.push({ z: z.id, x: z.x + r() * z.w, y: z.y + r() * z.h, s: 0.7 + r() * 0.9, k: r() });
+      }
     });
-    ctx.fillStyle = "rgba(200,245,200,.20)";
-    ctx.beginPath(); ctx.ellipse(-9, -51, 9, 5, -0.45, 0, 6.29); ctx.fill();
+    return out;
+  })();
+
+  /* broad patches of lighter and darker grass, so the ground is not one flat field */
+  var groundPatches = (function () {
+    var r = mulberry32(90210), out = [];
+    for (var i = 0; i < 90; i++) {
+      out.push({
+        x: r() * WORLD.w, y: r() * WORLD.h,
+        rx: 90 + r() * 150, ry: 60 + r() * 110,
+        light: r() > 0.5, a: 0.03 + r() * 0.045
+      });
+    }
+    return out;
+  })();
+
+  function drawGroundPatches(ox, oy) {
+    var left = -ox - 260, right = -ox + W + 260, top = -oy - 220, bottom = -oy + H + 220;
+    for (var i = 0; i < groundPatches.length; i++) {
+      var q = groundPatches[i];
+      if (q.x < left || q.x > right || q.y < top || q.y > bottom) continue;
+      for (var ring = 3; ring >= 1; ring--) {
+        ctx.fillStyle = (q.light ? "rgba(150,210,150," : "rgba(8,26,16,") + (q.a * (1 - (ring - 1) * 0.28)).toFixed(3) + ")";
+        ctx.beginPath();
+        ctx.ellipse(q.x, q.y, q.rx * ring / 3, q.ry * ring / 3, 0, 0, 6.29);
+        ctx.fill();
+      }
+    }
+  }
+
+  function drawGroundMarks(ox, oy) {
+    var left = -ox - 40, right = -ox + W + 40, top = -oy - 40, bottom = -oy + H + 40;
+    for (var i = 0; i < groundMarks.length; i++) {
+      var m = groundMarks[i];
+      if (m.x < left || m.x > right || m.y < top || m.y > bottom) continue;
+      var x = m.x, y = m.y, sc = m.s;
+      if (m.z === "forest") {
+        ctx.strokeStyle = "rgba(20,54,32,.50)"; ctx.lineWidth = 1.3 * sc;
+        ctx.beginPath();
+        ctx.moveTo(x, y); ctx.lineTo(x - 3.5 * sc, y - 6 * sc);
+        ctx.moveTo(x, y); ctx.lineTo(x + 0.5 * sc, y - 7.5 * sc);
+        ctx.moveTo(x, y); ctx.lineTo(x + 4 * sc, y - 5.5 * sc);
+        ctx.stroke();
+      } else if (m.z === "plains") {
+        ctx.strokeStyle = "rgba(158,146,84,.42)"; ctx.lineWidth = 1.2 * sc;
+        ctx.beginPath();
+        ctx.moveTo(x, y); ctx.lineTo(x + 1.6 * sc, y - 6.5 * sc);
+        ctx.moveTo(x - 2.4 * sc, y); ctx.lineTo(x - 2.8 * sc, y - 4.2 * sc);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = "rgba(122,126,134,.42)";
+        ctx.beginPath(); ctx.ellipse(x, y, 2.6 * sc, 1.8 * sc, 0, 0, 6.29); ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255,.10)";
+        ctx.beginPath(); ctx.ellipse(x - 0.6 * sc, y - 0.5 * sc, 1.2 * sc, 0.8 * sc, 0, 0, 6.29); ctx.fill();
+      }
+    }
+  }
+
+  function treeLeaves(n) {
+    /* each tree gets its own silhouette from its position, so no two read the same */
+    if (!n.lobes) {
+      var rr = mulberry32(Math.floor(n.x * 17 + n.y * 31) + 7);
+      n.lobes = [];
+      var count = 5 + Math.floor(rr() * 3);
+      for (var i = 0; i < count; i++) {
+        var a = (i / count) * 6.283 + (rr() - 0.5) * 0.5;
+        var dist = 11 + rr() * 9;
+        n.lobes.push({
+          x: Math.cos(a) * dist,
+          y: -36 + Math.sin(a) * dist * 0.72 - 4,
+          r: 9 + rr() * 6,
+          lit: rr()
+        });
+      }
+      n.lobes.push({ x: (rr() - 0.5) * 8, y: -44 - rr() * 6, r: 11 + rr() * 5, lit: 1 });
+      n.canopyScale = 0.92 + rr() * 0.2;
+    }
+    var L = n.lobes;
+    var i2, q;
+    var fillLobes = function (grow) {
+      for (i2 = 0; i2 < L.length; i2++) {
+        q = L[i2];
+        ctx.moveTo(q.x + q.r + grow, q.y);
+        ctx.arc(q.x, q.y, q.r + grow, 0, 6.29);
+      }
+    };
+    ctx.save();
+    ctx.scale(n.canopyScale, n.canopyScale);
+    ctx.fillStyle = "#17301f";
+    ctx.beginPath(); fillLobes(2.6); ctx.fill();
+    var cg = ctx.createRadialGradient(-13, -56, 5, -2, -34, 52);
+    cg.addColorStop(0, "#63b878");
+    cg.addColorStop(0.45, (n.def && n.def.color) || "#356f47");
+    cg.addColorStop(1, "#1c4429");
+    ctx.fillStyle = cg;
+    ctx.beginPath(); fillLobes(0); ctx.fill();
+    ctx.fillStyle = "rgba(10,34,20,.26)";
+    ctx.beginPath();
+    for (i2 = 0; i2 < L.length; i2++) {
+      q = L[i2];
+      if (q.y < -36) continue;
+      ctx.moveTo(q.x + q.r * 0.62, q.y + q.r * 0.34);
+      ctx.ellipse(q.x, q.y + q.r * 0.34, q.r * 0.62, q.r * 0.42, 0, 0, 6.29);
+    }
+    ctx.fill();
+    ctx.fillStyle = "rgba(198,244,198,.20)";
+    ctx.beginPath();
+    for (i2 = 0; i2 < L.length; i2++) {
+      q = L[i2];
+      if (q.lit < 0.4) continue;
+      ctx.moveTo(q.x - q.r * 0.16 + q.r * 0.46, q.y - q.r * 0.34);
+      ctx.ellipse(q.x - q.r * 0.16, q.y - q.r * 0.34, q.r * 0.46, q.r * 0.3, -0.5, 0, 6.29);
+    }
+    ctx.fill();
+    ctx.fillStyle = "rgba(226,255,226,.14)";
+    ctx.beginPath();
+    for (i2 = 0; i2 < L.length; i2++) {
+      q = L[i2];
+      ctx.moveTo(q.x + 1.6, q.y - 3);
+      ctx.arc(q.x, q.y - 3, 1.6, 0, 6.29);
+    }
+    ctx.fill();
+    ctx.restore();
   }
 
   function drawNode(n, canopyOnly) {
@@ -842,6 +951,7 @@
     ctx.scale(s, s);
     if (canopyOnly) {
       if (G.night > 0.02) ctx.globalAlpha = Math.max(0.5, 1 - G.night * 0.45);
+      ctx.rotate(Math.sin(G.t * 0.9 + n.x * 0.013) * 0.014);
       treeLeaves(n);
       ctx.restore();
       return;
@@ -857,7 +967,10 @@
         ctx.fillRect(-4, -20, 3.5, 34);
         ctx.strokeStyle = "rgba(20,12,8,.25)"; ctx.lineWidth = 1.2;
         ctx.beginPath(); ctx.moveTo(2, -16); ctx.lineTo(2, 12); ctx.stroke();
+        ctx.save();
+        ctx.rotate(Math.sin(G.t * 0.9 + n.x * 0.013) * 0.014);
         treeLeaves(n);
+        ctx.restore();
       } else {
         ctx.fillStyle = "#3f2c1e";
         ctx.beginPath(); ctx.roundRect(-6, 0, 12, 15, 3); ctx.fill();
@@ -928,6 +1041,8 @@
     /* ground */
     ctx.fillStyle = groundTex;
     ctx.fillRect(-ox - 40, -oy - 40, W + 80, H + 80);
+    drawGroundPatches(ox, oy);
+    drawGroundMarks(ox, oy);
     ctx.fillStyle = "rgba(10,26,16,.16)";
     for (var gi = 0; gi < tufts.length; gi += 1) {
       var t = tufts[gi];
