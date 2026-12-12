@@ -281,7 +281,7 @@
     var dmg = C.items[1].effect.damage;
     w.hp -= dmg; w.hurt = 1; w.state = "chase";
     float(w.x, w.y - 26, "-" + dmg, "#ffd28f");
-    if (w.hp <= 0) { w.dead = 22; w.hp = 0; toast(S.hit + " — " + S.enemy); }
+    if (w.hp <= 0) { w.dead = 22; w.hp = 0; toast(S.hit + " " + C.enemy.name); }
     hud();
     return true;
   }
@@ -313,8 +313,12 @@
     setRes("resWood", G.inv.wood);
     setRes("resStone", G.inv.stone);
     setRes("resBerries", G.inv.berries);
-    $("btnEat").disabled = (G.inv.berries || 0) <= 0;
-    $("btnAttack").disabled = !G.tools.spear || G.wolf.dead > 0;
+    var atk = $("btnAttack"), eat = $("btnEat");
+    var near = Math.hypot(G.wolf.x - G.player.x, G.wolf.y - G.player.y) <= B.attackRange;
+    atk.disabled = !G.tools.spear || G.wolf.dead > 0;
+    eat.disabled = (G.inv.berries || 0) <= 0;
+    atk.classList.toggle("primary", !atk.disabled && near);
+    eat.classList.toggle("primary", !eat.disabled && G.hunger < 55);
   }
   function setRes(id, v) { var el = $(id); if (el) el.querySelector("b").textContent = v; }
 
@@ -490,26 +494,39 @@
       ctx.save();
       ctx.translate(w.x, w.y);
       ctx.fillStyle = "rgba(0,0,0,.3)";
-      ctx.beginPath(); ctx.ellipse(0, 12, 24, 8, 0, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0, 13, 27, 7, 0, 0, 6.29); ctx.fill();
       ctx.scale(w.facing, 1);
       var hurt = w.hurt > 0;
-      var fur = hurt ? "#e8d8d0" : (G.night > 0.4 ? "#7c8189" : "#8a8f96");
+      var fur = hurt ? "#e8d8d0" : (G.night > 0.4 ? "#848a92" : "#939aa2");
+      var dark = hurt ? "#c9b6ad" : (G.night > 0.4 ? "#6a7078" : "#787f88");
       var gait = Math.sin(w.step) * 4;
-      ctx.strokeStyle = "#5f636a"; ctx.lineWidth = 4; ctx.lineCap = "round";
-      [[-12, gait], [-4, -gait], [8, -gait], [15, gait]].forEach(function (l) {
-        ctx.beginPath(); ctx.moveTo(l[0], 6); ctx.lineTo(l[0] + l[1] * 0.4, 14); ctx.stroke();
+      /* legs */
+      ctx.strokeStyle = dark; ctx.lineWidth = 4; ctx.lineCap = "round";
+      [[-14, gait], [-6, -gait], [7, -gait], [14, gait]].forEach(function (l) {
+        ctx.beginPath(); ctx.moveTo(l[0], 4); ctx.lineTo(l[0] + l[1] * 0.5, 15); ctx.stroke();
       });
+      /* bushy tail */
+      ctx.strokeStyle = fur; ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.moveTo(-22, -3); ctx.quadraticCurveTo(-34, -10, -31, -22); ctx.stroke();
       ctx.fillStyle = fur;
-      ctx.beginPath(); ctx.ellipse(0, 0, 22, 12, 0, 0, 6.29); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(18, -6, 11, 9, 0, 0, 6.29); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(14, -12); ctx.lineTo(17, -22); ctx.lineTo(21, -11); ctx.closePath(); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(22, -12); ctx.lineTo(26, -21); ctx.lineTo(28, -10); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = fur; ctx.lineWidth = 5;
-      ctx.beginPath(); ctx.moveTo(-20, -2); ctx.quadraticCurveTo(-34, -8, -30, -18); ctx.stroke();
-      ctx.fillStyle = "#f0f3f5";
-      ctx.beginPath(); ctx.ellipse(27, -5, 4, 3, 0, 0, 6.29); ctx.fill();
-      ctx.fillStyle = G.night > 0.3 ? "#ffd36b" : "#2a2a2a";
-      ctx.beginPath(); ctx.arc(22, -8, 2, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(-31, -24, 7, 9, 0.4, 0, 6.29); ctx.fill();
+      /* lean body */
+      ctx.beginPath(); ctx.ellipse(0, 0, 23, 9, 0, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(13, -2, 12, 10, 0, 0, 6.29); ctx.fill();
+      /* head */
+      ctx.beginPath(); ctx.ellipse(27, -6, 10, 8, 0, 0, 6.29); ctx.fill();
+      /* long snout */
+      ctx.beginPath();
+      ctx.moveTo(31, -12); ctx.lineTo(43, -3); ctx.lineTo(31, 1); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#2a2a2a";
+      ctx.beginPath(); ctx.arc(42, -3, 2.4, 0, 6.29); ctx.fill();
+      /* pointed ears */
+      ctx.fillStyle = dark;
+      ctx.beginPath(); ctx.moveTo(20, -12); ctx.lineTo(21, -26); ctx.lineTo(28, -12); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(29, -12); ctx.lineTo(34, -25); ctx.lineTo(37, -11); ctx.closePath(); ctx.fill();
+      /* eyes */
+      ctx.fillStyle = G.night > 0.25 ? "#ffd36b" : "#23231f";
+      ctx.beginPath(); ctx.arc(29, -9, 2.1, 0, 6.29); ctx.fill();
       ctx.restore();
       if (w.hp < w.hpMax) {
         ctx.fillStyle = "rgba(0,0,0,.55)";
@@ -517,6 +534,27 @@
         ctx.fillStyle = "#e0655f";
         ctx.fillRect(w.x - 22, w.y - 46, 44 * (w.hp / w.hpMax), 5);
       }
+    } else {
+      /* dead wolf: lying on its side, legs up, eyes closed */
+      ctx.save();
+      ctx.translate(w.x, w.y + 4);
+      ctx.fillStyle = "rgba(0,0,0,.28)";
+      ctx.beginPath(); ctx.ellipse(0, 8, 30, 7, 0, 0, 6.29); ctx.fill();
+      ctx.scale(w.facing, 1);
+      ctx.fillStyle = "#7d848c";
+      ctx.beginPath(); ctx.ellipse(0, 0, 25, 9, 0, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(24, 2, 10, 7, 0, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(29, -2); ctx.lineTo(41, 4); ctx.lineTo(29, 7); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = "#7d848c"; ctx.lineWidth = 4; ctx.lineCap = "round";
+      [[-12, -12], [-4, -14], [6, -13], [13, -11]].forEach(function (l) {
+        ctx.beginPath(); ctx.moveTo(l[0], 0); ctx.lineTo(l[0] + 2, l[1]); ctx.stroke();
+      });
+      ctx.strokeStyle = "#23231f"; ctx.lineWidth = 1.6;
+      [[25, -2], [29, 2]].forEach(function (p2) {
+        ctx.beginPath(); ctx.moveTo(p2[0] - 2, p2[1] - 2); ctx.lineTo(p2[0] + 2, p2[1] + 2);
+        ctx.moveTo(p2[0] + 2, p2[1] - 2); ctx.lineTo(p2[0] - 2, p2[1] + 2); ctx.stroke();
+      });
+      ctx.restore();
     }
 
     /* player */
@@ -575,21 +613,21 @@
 
     /* night */
     if (G.night > 0.02) {
-      var a = G.night * 0.66;
+      var a = G.night * 0.52;
       ctx.fillStyle = "rgba(6,12,26," + a.toFixed(3) + ")";
       ctx.fillRect(0, 0, W, H);
       var px = p.x + ox, py = p.y + oy, fx2 = G.fire.x + ox, fy2 = G.fire.y + oy;
       ctx.globalCompositeOperation = "destination-out";
-      var lg1 = ctx.createRadialGradient(px, py, 10, px, py, 190);
-      lg1.addColorStop(0, "rgba(0,0,0," + (0.85 * G.night).toFixed(3) + ")");
+      var lg1 = ctx.createRadialGradient(px, py, 14, px, py, 300);
+      lg1.addColorStop(0, "rgba(0,0,0," + (0.92 * G.night).toFixed(3) + ")");
       lg1.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = lg1;
-      ctx.beginPath(); ctx.arc(px, py, 190, 0, 6.29); ctx.fill();
-      var lg2 = ctx.createRadialGradient(fx2, fy2, 8, fx2, fy2, 260);
+      ctx.beginPath(); ctx.arc(px, py, 300, 0, 6.29); ctx.fill();
+      var lg2 = ctx.createRadialGradient(fx2, fy2, 10, fx2, fy2, 380);
       lg2.addColorStop(0, "rgba(0,0,0," + (0.95 * G.night).toFixed(3) + ")");
       lg2.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = lg2;
-      ctx.beginPath(); ctx.arc(fx2, fy2, 260, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.arc(fx2, fy2, 380, 0, 6.29); ctx.fill();
       ctx.globalCompositeOperation = "source-over";
     }
     /* damage flash */
