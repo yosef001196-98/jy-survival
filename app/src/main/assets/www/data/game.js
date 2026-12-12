@@ -19,7 +19,8 @@ window.JY_CONTENT = {
     "nightWolfSpeed": 1.12,
     "saveEverySec": 4,
     "fireSafe": 140,
-    "spawnSafe": 420
+    "spawnSafe": 420,
+    "preySpacing": 300
   },
   "strings": {
     "appName": "نجاة",
@@ -252,7 +253,7 @@ window.JY_CONTENT = {
       "trees": 13,
       "rocks": 5,
       "bushes": 7,
-      "rabbits": 4,
+      "rabbits": 2,
       "bandits": 0,
       "wolves": 1
     },
@@ -266,7 +267,7 @@ window.JY_CONTENT = {
       "trees": 4,
       "rocks": 3,
       "bushes": 11,
-      "rabbits": 6,
+      "rabbits": 3,
       "bandits": 1,
       "wolves": 1
     },
@@ -280,7 +281,7 @@ window.JY_CONTENT = {
       "trees": 6,
       "rocks": 15,
       "bushes": 4,
-      "rabbits": 2,
+      "rabbits": 1,
       "bandits": 2,
       "wolves": 1
     }

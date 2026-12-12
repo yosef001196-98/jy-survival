@@ -76,7 +76,15 @@
       [["rabbit", z.rabbits || 0], ["bandit", z.bandits || 0], ["wolf", z.wolves || 0]].forEach(function (pair) {
         var def = enemyDef(pair[0]);
         if (!def) return;
-        for (var i = 0; i < pair[1]; i++) enemies.push(spawnEnemy(def, z));
+        for (var i = 0; i < pair[1]; i++) {
+          var e = spawnEnemy(def, z), guard = 0;
+          if (pair[0] === "rabbit") {
+            while (guard++ < 30 && enemies.some(function (o) {
+              return o.def.id === "rabbit" && Math.hypot(o.x - e.x, o.y - e.y) < (B.preySpacing || 300);
+            })) e = spawnEnemy(def, z);
+          }
+          enemies.push(e);
+        }
       });
     });
     return {
@@ -619,24 +627,43 @@
       ctx.beginPath(); ctx.moveTo(-4, 6); ctx.lineTo(-4 + gait, 12); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(6, 6); ctx.lineTo(6 - gait, 12); ctx.stroke();
     } else if (d.kind === "human") {
-      /* bandit: dark coat, red bandana, club */
-      ctx.strokeStyle = "#2f2a26"; ctx.lineWidth = 4; ctx.lineCap = "round";
-      ctx.beginPath(); ctx.moveTo(-4, 6); ctx.lineTo(-4 + gait, 14); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(4, 6); ctx.lineTo(4 - gait, 14); ctx.stroke();
-      ctx.fillStyle = hurt ? "#d8c2b4" : "#463c34";
-      ctx.beginPath(); ctx.roundRect(-10, -14, 20, 22, 6); ctx.fill();
-      ctx.fillStyle = "#8f5a4a";
-      ctx.fillRect(-10, -4, 20, 3);
-      ctx.fillStyle = "#c9a084";
-      ctx.beginPath(); ctx.arc(0, -20, 8, 0, 6.29); ctx.fill();
-      ctx.fillStyle = "#b4483c";
-      ctx.beginPath(); ctx.roundRect(-9, -24, 18, 7, 3); ctx.fill();
-      ctx.fillStyle = "#23231f";
-      ctx.beginPath(); ctx.arc(3, -19, 1.6, 0, 6.29); ctx.fill();
-      ctx.strokeStyle = "#8a6a44"; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(9, -8); ctx.lineTo(22, -18); ctx.stroke();
+      /* bandit: wide hat, long coat, red sash, raised club */
+      ctx.save();
+      ctx.scale(1.15, 1.15);
+      ctx.strokeStyle = "#2a2320"; ctx.lineWidth = 4.5; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(-5, 8); ctx.lineTo(-5 + gait, 16); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(5, 8); ctx.lineTo(5 - gait, 16); ctx.stroke();
+      /* long coat */
+      ctx.fillStyle = hurt ? "#d9c3b6" : "#3c322c";
+      ctx.beginPath();
+      ctx.moveTo(-11, -12); ctx.lineTo(11, -12); ctx.lineTo(14, 9); ctx.lineTo(-14, 9);
+      ctx.closePath(); ctx.fill();
+      /* red sash */
+      ctx.fillStyle = "#a8412f";
+      ctx.fillRect(-13, -2, 26, 4);
+      /* shoulders */
+      ctx.fillStyle = hurt ? "#d9c3b6" : "#4a3f37";
+      ctx.beginPath(); ctx.roundRect(-13, -15, 26, 8, 4); ctx.fill();
+      /* head + beard */
+      ctx.fillStyle = "#c69a7c";
+      ctx.beginPath(); ctx.arc(0, -21, 8, 0, 6.29); ctx.fill();
+      ctx.fillStyle = "#4a3a2c";
+      ctx.beginPath(); ctx.arc(0, -18, 6.5, 0.2, Math.PI - 0.2); ctx.fill();
+      /* wide-brim hat */
+      ctx.fillStyle = "#2f2723";
+      ctx.beginPath(); ctx.ellipse(0, -25, 16, 5.5, 0, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0, -30, 8.5, 6.5, 0, 0, 6.29); ctx.fill();
+      ctx.fillStyle = "#a8412f";
+      ctx.fillRect(-8, -28, 16, 2.4);
+      /* eye */
+      ctx.fillStyle = "#1d1a17";
+      ctx.beginPath(); ctx.arc(3.4, -21, 1.7, 0, 6.29); ctx.fill();
+      /* club */
+      ctx.strokeStyle = "#8a6a44"; ctx.lineWidth = 4.5;
+      ctx.beginPath(); ctx.moveTo(10, -10); ctx.lineTo(24, -22); ctx.stroke();
       ctx.fillStyle = "#6b5232";
-      ctx.beginPath(); ctx.ellipse(23, -19, 5, 4, -0.6, 0, 6.29); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(26, -24, 6, 5, -0.6, 0, 6.29); ctx.fill();
+      ctx.restore();
     } else {
       /* wolf */
       var fur = hurt ? "#e8d8d0" : (G.night > 0.4 ? "#848a92" : "#939aa2");
@@ -678,6 +705,28 @@
     return a;
   })();
 
+  /* ground texture, painted once and tiled: grass with speckles and blades */
+  var groundTex = (function () {
+    var c = document.createElement("canvas");
+    c.width = 256; c.height = 256;
+    var g = c.getContext("2d"), r = mulberry32(4242);
+    g.fillStyle = "#2b4a33";
+    g.fillRect(0, 0, 256, 256);
+    for (var i = 0; i < 1400; i++) {
+      var x = r() * 256, y = r() * 256, s = 1 + r() * 2.5;
+      var rr = Math.floor(28 + r() * 34), gg = Math.floor(66 + r() * 46), bb = Math.floor(38 + r() * 26);
+      g.fillStyle = "rgba(" + rr + "," + gg + "," + bb + "," + (0.22 + r() * 0.4).toFixed(2) + ")";
+      g.fillRect(x, y, s, s);
+    }
+    for (var j = 0; j < 320; j++) {
+      var bx = r() * 256, by = r() * 256;
+      g.strokeStyle = "rgba(" + (58 + Math.floor(r() * 40)) + "," + (108 + Math.floor(r() * 50)) + ",72,.45)";
+      g.lineWidth = 1;
+      g.beginPath(); g.moveTo(bx, by); g.lineTo(bx + (r() * 3 - 1.5), by - 3 - r() * 4); g.stroke();
+    }
+    return ctx.createPattern(c, "repeat");
+  })();
+
   function render() {
     var cam = G.cam, sh = G.shake;
     var ox = W / 2 - cam.x + (sh ? (Math.random() - 0.5) * sh : 0);
@@ -689,8 +738,13 @@
     ctx.translate(ox, oy);
 
     /* ground */
-    ctx.fillStyle = "#2b4a33";
+    ctx.fillStyle = groundTex;
     ctx.fillRect(0, 0, WORLD.w, WORLD.h);
+    ctx.fillStyle = "rgba(10,26,16,.16)";
+    for (var gi = 0; gi < tufts.length; gi += 1) {
+      var t = tufts[gi];
+      if (t.h > 0.72) ctx.fillRect(t.x, t.y, 10 * t.s, 6 * t.s);
+    }
     ctx.fillStyle = "rgba(255,255,255,.05)";
     tufts.forEach(function (t) {
       ctx.fillRect(t.x, t.y, 3 * t.s, 8 * t.s);
@@ -856,6 +910,13 @@
       ctx.beginPath(); ctx.arc(fx2, fy2, 380, 0, 6.29); ctx.fill();
       ctx.globalCompositeOperation = "source-over";
     }
+    /* vignette */
+    var vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.34, W / 2, H / 2, Math.max(W, H) * 0.78);
+    vg.addColorStop(0, "rgba(0,0,0,0)");
+    vg.addColorStop(1, "rgba(0,0,0,.34)");
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, W, H);
+
     /* damage flash */
     if (G.flash > 0) {
       ctx.fillStyle = "rgba(224,101,95," + (G.flash * 0.28).toFixed(3) + ")";
